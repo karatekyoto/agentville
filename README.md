@@ -1,14 +1,14 @@
 # Agentville
 
-A little village that runs itself. 16 characters — farmers, a blacksmith, merchants, a warrior, a couple of bandits — wander a grid, trade with each other, gossip, get into fights, form alliances, and generally cause problems. You watch it happen in real time in the browser and poke at it by throwing events like droughts and bandit raids into the mix.
+Agentville is a simulation of a village containing 16 characters, including farmers, a blacksmith, merchants, a warrior, and bandits, situated on a grid. Characters move, trade, communicate, engage in combat, and form alliances autonomously. The simulation executes in real time and is rendered on a map in the browser. Events such as droughts and bandit raids can be introduced during execution.
 
-Each character decides what to do on their own (either a local LLM or a built-in rule-based fallback), but the *outcomes* — who wins a fight, whether a trade goes through — are all handled by plain code so the world never contradicts itself.
+Each character determines its own actions using either a local large language model or a rule-based fallback. Outcomes, including combat results and trade completion, are determined by deterministic code rather than by the model itself. This design ensures the world state remains consistent regardless of model output.
 
-Can be run without a GPU or API, but there is more creativity and possible actions with a GPU.
+The simulation operates without a GPU or external API. A GPU increases the range and variety of actions available to characters.
 
 ## Running it
 
-You need Python 3.10+. The frontend is already built and bundled, so you don't need Node unless you want to change the UI. After CDing into the folder,
+This requires Python 3.10 or later. The frontend is prebuilt; Node is required only for modifying the UI.
 
 ```bash
 cd backend
@@ -16,61 +16,61 @@ pip install -r requirements.txt
 python -m uvicorn main:app --port 8000
 ```
 
-Open http://localhost:8000, hit Play, and click on anyone to see what's going on in their head.
+The application is accessed at http://localhost:8000. Selecting Play starts the simulation; selecting a character displays its internal state.
 
-On Windows use PowerShell and the same commands (if `python` doesn't work, try `py`).
+On Windows, PowerShell executes the same commands (`py` may be substituted for `python` if the latter is not on PATH).
 
-## What you're looking at
+## What's on screen
 
-The map is a 60×60 world — forest to the west, mountains east, a lake down south, and a road running along the top where the bandits hang around. Dots are people. A colored ring around a dot means they've fallen into a faction with others; a little red mark means they're hurt.
+The map consists of a 60×60 grid. Forest occupies the western region, mountains the eastern region, and a lake the southern region. A road runs along the northern edge, where bandits are typically located. Each dot represents a character. A colored ring indicates faction membership. A red mark indicates injury.
 
-Three tabs on the right:
-- **Event log** — everything happening, color-coded (trades green, fights red, talk blue, events amber).
-- **Agent** — click anyone to see their goals, inventory, relationships, and memory.
-- **Factions** — the groups that have formed on their own.
+Three tabs are provided:
+- **Event log**: a record of actions, color-coded by category (trades in green, combat in red, dialogue in blue, events in amber).
+- **Agent**: selecting a character displays its goals, inventory, relationships, and memory.
+- **Factions**: currently formed groups.
 
-Up top you can pause/resume, change the speed, save the world to a file, and inject events.
+The top bar provides controls for pause/resume, playback speed, saving the world to a file, and injecting events.
 
 ## The characters
 
-There are 16, and they need each other, which is what makes things interesting:
+The simulation includes 16 characters, organized by role:
 
-- **Producers** make raw stuff — Bram (the only farmer, so the only wheat), Doran (the only miner, so the only ore), Senna (hunter), Wick (woodcutter, and a huge gossip)
-- **Artisans** turn that into goods — Halvard (blacksmith, needs Doran's ore), Mira (baker, needs Bram's wheat), Odo (healer)
-- **Traders** move it all around — Kira and Aldric (rival merchants), Petra (a broker who plays every side)
-- **Enforcers** — Gorm (a warrior with a grudge) and Sela (a mercenary for hire)
-- **Predators** — Rook (a bandit, the threat from outside) and Vane (a thief, the threat from inside)
-- **Wildcards** — Elder Wren (pulls strings) and Toma (runs the tavern, owes Aldric money)
+- **Producers**: Bram (farmer; sole source of wheat), Doran (miner; sole source of ore), Senna (hunter; produces meat), Wick (woodcutter; produces wood; personality trait: gossip)
+- **Artisans**: Halvard (blacksmith; requires ore from Doran), Mira (baker; requires wheat from Bram), Odo (healer)
+- **Traders**: Kira and Aldric (merchants), Petra (broker)
+- **Enforcers**: Gorm (warrior), Sela (mercenary)
+- **Predators**: Rook (bandit), Vane (thief)
+- **Wildcards**: Elder Wren (elder), Toma (tavern keeper; begins with a debt owed to Aldric)
 
-They start with grudges and debts already baked in, so it doesn't take long for something to kick off. And because everything is a chain — Doran is the *only* source of ore — knocking out one person ripples through everyone. If Doran dies, Halvard can't make weapons, the fighters get weaker, and the bandits start winning.
+Starting relationships, including grudges and debts, are defined in the seed data. Because certain resources have only one producer — Doran is the sole source of ore — the loss of a single character propagates to others through the dependency chain. If Doran is killed, Halvard is unable to produce weapons, which in turn reduces the combat effectiveness of enforcers.
 
 ## How it works under the hood
 
-Every tick, the sim:
+At each tick, the simulation performs the following sequence:
 
-1. advances time, weather, and seasons, and regrows resources
-2. works out what each character can see (vision shrinks at night and in forests, grows on mountains)
-3. builds a prompt for each one and asks the brain what they want to do
-4. throws out anything illegal (trading wheat you don't have, walking into a lake)
-5. actually resolves the action in code
-6. runs occasional bookkeeping — compressing memories, recomputing factions
-7. sends just the changes to the browser over a websocket
+1. advances time, weather, and season, and regenerates resources
+2. computes each character's field of view (vision is reduced at night and in forests, and increased on mountains)
+3. constructs a prompt for each character and requests an action from the brain
+4. rejects invalid actions, such as trading an item not held or moving into water
+5. resolves the action in code
+6. performs periodic maintenance, including memory compression and faction recomputation
+7. transmits the resulting changes to the browser over a websocket
 
-The important idea: **the brain only decides what a character *wants* to do. Code decides what actually happens.** A fight's winner comes from stats + a dice roll, not from the model narrating it. Relationship changes are fixed numbers. So even if the model says something weird, the world stays consistent.
+The brain determines only what a character intends to do; code determines what occurs as a result. Combat outcomes are computed from character stats combined with a random roll, rather than generated by the model. Relationship changes are applied as fixed values. Model output cannot directly alter world state.
 
-**Memory** works in two layers. Everyone keeps their last 10 events word-for-word, plus a short running summary of the stuff that matters — grudges, reputation, big discoveries. The summary gets rewritten periodically and drops the boring stuff, so characters hold onto a grudge for days while forgetting who they said hello to.
+Memory is maintained in two layers: the ten most recent events, stored verbatim, and a running summary of persistent information, including grudges, reputation, and notable discoveries. This summary is regenerated periodically and excludes routine events, such that grudges are retained for longer than ordinary interactions.
 
-**Factions** aren't scripted. Every so often the sim looks at who likes who (using community detection on the relationship graph) and groups.
+Factions are not predefined. The simulation periodically applies community detection to the relationship graph and groups characters accordingly.
 
 ## Using a real model
 
-Set the `BRAIN` environment variable:
+The `BRAIN` environment variable determines which brain is used:
 
-| `BRAIN` | What you need |
+| `BRAIN` | Requirement |
 |---|---|
-| `rule` (default) | nothing — heuristics, runs anywhere |
-| `ollama` | [Ollama](https://ollama.com) installed + `ollama pull llama3.1:8b`. Easiest on Windows. |
-| `vllm` | `pip install vllm` (Linux or WSL2). Batches the whole tick at once. |
+| `rule` (default) | none; rule-based heuristics |
+| `ollama` | [Ollama](https://ollama.com) installed, with `ollama pull llama3.1:8b` |
+| `vllm` | `pip install vllm` (Linux or WSL2); processes all characters per tick in a single batch |
 
 ```bash
 # Ollama
@@ -80,24 +80,29 @@ BRAIN=ollama python -m uvicorn main:app --port 8000
 BRAIN=vllm VLLM_MODEL=casperhansen/mistral-7b-instruct-v0.2-awq python -m uvicorn main:app --port 8000
 ```
 
-If you've got a 16GB card, use a 4-bit (AWQ/GPTQ) model — a full-precision 7B barely fits and leaves no room to run several characters at once. 4-bit drops the weights to ~5GB and you can comfortably run 20+ of them per tick.
+On Windows PowerShell, environment variables are set as a separate statement, from within `backend`:
 
-If you are using Windows, use $env:BRAIN="ollama" after cd backend.
+```powershell
+$env:BRAIN="ollama"
+python -m uvicorn main:app --port 8000
+```
+
+For a 16GB GPU, a 4-bit (AWQ/GPTQ) model is recommended. A full-precision 7B model leaves insufficient memory for concurrent execution of multiple characters. A 4-bit model requires approximately 5GB, supporting 20 or more characters per tick.
 
 ## Events
 
-Inject these from the toolbar:
+The following events are available from the toolbar:
 
-- **Drought** — wheat stops growing, so people start hoarding and prices climb
-- **Bandit raid** — extra bandits show up on the road
-- **Festival** — everyone's in a good mood for a day
-- **Gold rush** — gold appears up north and people scramble for it
+- **Drought**: wheat production halts; prices increase as availability declines
+- **Bandit raid**: additional bandits appear on the road
+- **Festival**: a temporary mood increase is applied to all characters
+- **Gold rush**: gold resources appear in the northern region
 
-Nobody is told to react. They just find wheat scarce, or bandits in their face, and deal with it.
+Characters are not directly notified of events. Changed conditions, such as reduced wheat availability or the presence of nearby bandits, are perceived through the normal perception system and addressed using existing decision logic.
 
 ## Tweaking it
 
-`backend/config.py` has all the dials — vision range, how fast relationships shift, combat randomness, tick speed, temperature. Change a number, restart, watch how different the village turns out.
+`backend/config.py` contains the simulation's parameters, including vision range, relationship change rate, combat randomness, tick speed, and temperature. Changes take effect upon restart.
 
 ## Layout
 
@@ -126,4 +131,4 @@ cd backend && python -m pytest tests/ -q
 
 ## License
 
-MIT — do whatever you want with it.
+MIT. See [LICENSE](LICENSE).
