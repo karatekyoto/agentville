@@ -1,0 +1,15 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+networkx>=3.2
+httpx>=0.27
+websockets>=12.0
+
+# --- GPU brains (install only the one you'll use) ---
+# vLLM path (Linux/WSL2, recommended for batching):
+#   pip install vllm
+# Ollama path (native Windows/Mac, easiest): no python dep, just run the
+#   Ollama app and `ollama pull llama3.1:8b`
+
+# dev
+pytest>=8.0
